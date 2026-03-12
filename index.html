@@ -1,0 +1,1423 @@
+<!DOCTYPE html>
+<html lang="pl">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DroneSimulator 3D</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Inter:wght@300;400;600&display=swap');
+
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background: #000;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            color: #e0f7fa;
+        }
+
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+        }
+
+        canvas {
+            display: block;
+            width: 100% !important;
+            height: 100% !important;
+        }
+
+        /* HUD Overlay */
+        #hud {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            font-family: 'Orbitron', monospace;
+        }
+
+        /* Top bar */
+        #hud-top {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 14px 24px;
+            background: linear-gradient(180deg, rgba(0, 20, 40, 0.85) 0%, transparent 100%);
+        }
+
+        #hud-title {
+            font-size: 18px;
+            font-weight: 900;
+            letter-spacing: 4px;
+            color: #ffd700;
+            text-shadow: 0 0 20px #ffd70080;
+        }
+
+        #controller-status {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 11px;
+            letter-spacing: 2px;
+        }
+
+        #ctrl-indicator {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #f44336;
+            box-shadow: 0 0 8px #f44336;
+            transition: all 0.3s;
+        }
+
+        #ctrl-indicator.connected {
+            background: #00e676;
+            box-shadow: 0 0 12px #00e676;
+        }
+
+        /* Left panel */
+        #hud-left {
+            position: absolute;
+            left: 20px;
+            top: 50%;
+            transform: translateY(-50%);
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .gauge-panel {
+            background: rgba(0, 87, 183, 0.75);
+            border: 1px solid rgba(255, 215, 0, 0.35);
+            border-radius: 12px;
+            padding: 14px 18px;
+            backdrop-filter: blur(8px);
+            min-width: 160px;
+        }
+
+        .gauge-label {
+            font-size: 9px;
+            letter-spacing: 3px;
+            color: #f7e06a;
+            margin-bottom: 6px;
+        }
+
+        .gauge-value {
+            font-size: 26px;
+            font-weight: 700;
+            color: #ffd700;
+            text-shadow: 0 0 15px #ffd70060;
+            line-height: 1;
+        }
+
+        .gauge-unit {
+            font-size: 11px;
+            color: #fff1a0;
+            margin-left: 4px;
+        }
+
+        .throttle-bar-bg {
+            margin-top: 8px;
+            height: 6px;
+            background: rgba(255, 215, 0, 0.15);
+            border-radius: 3px;
+            overflow: hidden;
+        }
+
+        .throttle-bar-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #ffd700, #ffb300);
+            border-radius: 3px;
+            transition: width 0.1s;
+            width: 0%;
+        }
+
+        /* Right panel - Attitude Indicator */
+        #hud-right {
+            position: absolute;
+            right: 20px;
+            top: 50%;
+            transform: translateY(-50%);
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            align-items: flex-end;
+        }
+
+        .attitude-panel {
+            background: rgba(0, 20, 50, 0.75);
+            border: 1px solid rgba(0, 229, 255, 0.25);
+            border-radius: 12px;
+            padding: 14px 18px;
+            backdrop-filter: blur(8px);
+        }
+
+        /* Artificial Horizon */
+        .horizon-canvas {
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            border: 2px solid rgba(0, 229, 255, 0.4);
+        }
+
+        /* Bottom bar */
+        #hud-bottom {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            padding: 14px 24px;
+            background: linear-gradient(0deg, rgba(0, 20, 40, 0.9) 0%, transparent 100%);
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+        }
+
+        .controls-hint {
+            font-size: 10px;
+            letter-spacing: 1.5px;
+            color: rgba(0, 229, 255, 0.6);
+            line-height: 1.8;
+        }
+
+        .controls-hint span {
+            color: #00e5ff;
+            font-weight: 700;
+        }
+
+        /* Sticks Display */
+        #sticks-display {
+            display: flex;
+            gap: 20px;
+            align-items: center;
+        }
+
+        .stick-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .stick-label {
+            font-size: 9px;
+            letter-spacing: 2px;
+            color: #4dd0e1;
+        }
+
+        .stick-box {
+            width: 80px;
+            height: 80px;
+            border: 1px solid rgba(0, 229, 255, 0.3);
+            border-radius: 8px;
+            background: rgba(0, 0, 20, 0.6);
+            position: relative;
+            backdrop-filter: blur(4px);
+        }
+
+        .stick-dot {
+            position: absolute;
+            width: 14px;
+            height: 14px;
+            background: #00e5ff;
+            border-radius: 50%;
+            box-shadow: 0 0 10px #00e5ff;
+            transform: translate(-50%, -50%);
+            left: 50%;
+            top: 50%;
+            transition: left 0.05s, top 0.05s;
+        }
+
+        #splash {
+            position: fixed;
+            inset: 0;
+            background: radial-gradient(ellipse at center, #0057b7 0%, #001020 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 24px;
+            z-index: 100;
+            transition: opacity 0.8s;
+        }
+
+        #splash h1 {
+            font-family: 'Orbitron', monospace;
+            font-size: 52px;
+            font-weight: 900;
+            letter-spacing: 8px;
+            color: #ffd700;
+            text-shadow: 0 0 40px #ffd70080, 0 0 80px #ffd70040;
+        }
+
+        #splash p {
+            font-size: 14px;
+            letter-spacing: 3px;
+            color: rgba(255, 215, 0, 0.8);
+        }
+
+        #start-btn {
+            margin-top: 20px;
+            padding: 16px 48px;
+            font-family: 'Orbitron', monospace;
+            font-size: 14px;
+            font-weight: 700;
+            letter-spacing: 4px;
+            color: #000;
+            background: linear-gradient(135deg, #ffd700, #ffea00);
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            pointer-events: all;
+            transition: all 0.3s;
+            box-shadow: 0 0 30px #ffd70040;
+        }
+
+        #start-btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 50px #ffd70070;
+        }
+
+        .ctrl-info {
+            display: flex;
+            gap: 40px;
+            margin-top: 10px;
+        }
+
+        .ctrl-col {
+            text-align: center;
+        }
+
+        .ctrl-col h3 {
+            font-family: 'Orbitron', monospace;
+            font-size: 11px;
+            letter-spacing: 3px;
+            color: #00e5ff;
+            margin-bottom: 12px;
+        }
+
+        .ctrl-col p {
+            font-size: 12px;
+            letter-spacing: 1px;
+            color: rgba(200, 230, 255, 0.7);
+            line-height: 2;
+        }
+
+        .ctrl-col p span {
+            color: #69f0ae;
+            font-weight: 600;
+        }
+
+        #ctrl-badge {
+            padding: 8px 20px;
+            border: 1px solid rgba(0, 229, 255, 0.4);
+            border-radius: 20px;
+            font-size: 11px;
+            letter-spacing: 2px;
+            color: rgba(0, 229, 255, 0.8);
+        }
+
+        /* Crash overlay */
+        #crash-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(200, 0, 0, 0.15);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 50;
+            pointer-events: none;
+        }
+
+        #crash-overlay.show {
+            display: flex;
+            animation: crashFlash 0.5s;
+        }
+
+        @keyframes crashFlash {
+            0% {
+                background: rgba(255, 0, 0, 0.5);
+            }
+
+            100% {
+                background: rgba(200, 0, 0, 0.1);
+            }
+        }
+
+        /* Minimap */
+        #minimap {
+            position: absolute;
+            bottom: 80px;
+            right: 20px;
+            width: 140px;
+            height: 140px;
+            border-radius: 50%;
+            border: 1px solid rgba(0, 229, 255, 0.3);
+            background: rgba(0, 10, 30, 0.8);
+            overflow: hidden;
+            backdrop-filter: blur(4px);
+        }
+
+        #minimap-canvas {
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="canvas-container"></div>
+
+    <!-- HUD -->
+    <div id="hud">
+        <div id="hud-top">
+            <div id="hud-title">⬡ DRONE SIM</div>
+            <div id="controller-status">
+                <div id="ctrl-indicator"></div>
+                <span id="ctrl-text">BRAK KONTROLERA</span>
+            </div>
+        </div>
+
+        <div id="hud-left">
+            <div class="gauge-panel">
+                <div class="gauge-label">WYSOKOŚĆ</div>
+                <div class="gauge-value" id="altitude-val">0<span class="gauge-unit">m</span></div>
+                <div class="throttle-bar-bg">
+                    <div class="throttle-bar-fill" id="alt-bar"></div>
+                </div>
+            </div>
+            <div class="gauge-panel">
+                <div class="gauge-label">PRĘDKOŚĆ</div>
+                <div class="gauge-value" id="speed-val">0<span class="gauge-unit">m/s</span></div>
+                <div class="throttle-bar-bg">
+                    <div class="throttle-bar-fill" id="spd-bar"></div>
+                </div>
+            </div>
+            <div class="gauge-panel">
+                <div class="gauge-label">PRZEPUSTNICA</div>
+                <div class="gauge-value" id="throttle-val">0<span class="gauge-unit">%</span></div>
+                <div class="throttle-bar-bg">
+                    <div class="throttle-bar-fill" id="thr-bar"></div>
+                </div>
+            </div>
+            <div class="gauge-panel" style="background: rgba(0, 87, 183, 0.9);">
+                <div class="gauge-label" style="color:#ffd700;">ŁADUNKI</div>
+                <div class="gauge-value" id="aid-drops-val" style="color:#fff;">0</div>
+            </div>
+            <div class="gauge-panel" style="background: rgba(183, 20, 20, 0.9);">
+                <div class="gauge-label" style="color:#ffd700;">CELE</div>
+                <div class="gauge-value" id="kills-val" style="color:#fff;">0</div>
+            </div>
+        </div>
+
+        <div id="hud-right">
+            <div class="attitude-panel">
+                <div class="gauge-label" style="margin-bottom:10px">SZTUCZNY HORYZONT</div>
+                <canvas class="horizon-canvas" id="horizon-canvas" width="120" height="120"></canvas>
+            </div>
+            <div class="gauge-panel" style="min-width:160px">
+                <div class="gauge-label">ODCHYLENIE</div>
+                <div class="gauge-value" id="yaw-val">0<span class="gauge-unit">°</span></div>
+            </div>
+        </div>
+
+        <div id="hud-bottom">
+            <div class="controls-hint">
+                <span>W/S</span> — gaz &nbsp;|&nbsp;
+                <span>A/D</span> — bank/skręt &nbsp;|&nbsp;
+                <span>↑/↓</span> — przód/tył &nbsp;|&nbsp; <span>←/→</span> — obrót<br>
+                <span>Spacja</span> — zrzuć granat &nbsp;|&nbsp;
+                <span>R</span> — reset &nbsp;|&nbsp; <span>C</span> — kamera
+            </div>
+            <div id="sticks-display">
+                <div class="stick-container">
+                    <div class="stick-label">LEWY STICK</div>
+                    <div class="stick-box">
+                        <div class="stick-dot" id="left-stick-dot"></div>
+                    </div>
+                </div>
+                <div class="stick-container">
+                    <div class="stick-label">PRAWY STICK</div>
+                    <div class="stick-box">
+                        <div class="stick-dot" id="right-stick-dot"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="minimap">
+            <canvas id="minimap-canvas" width="140" height="140"></canvas>
+        </div>
+    </div>
+
+    <!-- Crash-->
+    <div id="crash-overlay">
+        <div style="font-family: Orbitron; font-size: 48px; color: #ff1744; text-shadow: 0 0 40px #ff1744;">CRASH!</div>
+    </div>
+
+    <!-- Splash -->
+    <div id="splash">
+        <h1>COMBAT DRONE</h1>
+        <p>SYMULATOR BOJOWY FPV</p>
+        <div id="ctrl-badge" id="splash-ctrl-status">🎮 Podłącz kontroler lub użyj klawiatury</div>
+        <div class="ctrl-info">
+            <div class="ctrl-col">
+                <h3>⌨️ KLAWIATURA</h3>
+                <p><span>W / S</span> — przepustnica</p>
+                <p><span>A / D</span> — odchylenie (Yaw)</p>
+                <p><span>↑ / ↓</span> — pochylenie (Pitch)</p>
+                <p><span>← / →</span> — przechylenie (Roll)</p>
+                <p><span>C</span> — zmień kamerę</p>
+                <p><span>R</span> — reset drona</p>
+            </div>
+            <div class="ctrl-col">
+                <h3>🎮 KONTROLER</h3>
+                <p><span>LT / RT</span> — przepustnica</p>
+                <p><span>LS ↕</span> — pochylenie</p>
+                <p><span>LS ↔</span> — odchylenie</p>
+                <p><span>RS ↕</span> — nie używany</p>
+                <p><span>RS ↔</span> — przechylenie</p>
+                <p><span>X / □</span> — zrzuć granat</p>
+                <p><span>Y / △</span> — zmień kamerę</p>
+            </div>
+        </div>
+        <button id="start-btn" onclick="startSim()">▶ START SYMULACJI</button>
+    </div>
+
+    <script type="module">
+        import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
+
+        // ─── State ───────────────────────────────────────────────────────────────────
+        let scene, camera, renderer, drone, rotors = [];
+        let aidDrops = [];
+        let explosions = [];
+        let enemies = [];
+        let aidDropCount = 0;
+        let lastDropTime = 0;
+        let killCount = 0;
+
+        let clock = new THREE.Clock();
+        let camMode = 0; // 0=follow, 1=fpv, 2=orbit
+        let orbitAngle = 0;
+
+        // Physics
+        const physics = {
+            pos: new THREE.Vector3(0, 3, 0),
+            vel: new THREE.Vector3(0, 0, 0),
+            acc: new THREE.Vector3(0, 0, 0),
+            roll: 0,   // X rot
+            pitch: 0,  // Z rot (visual)
+            yaw: 0,    // Y rot
+            rollRate: 0,
+            pitchRate: 0,
+            yawRate: 0,
+            throttle: 0,
+            crashed: false,
+        };
+
+        const GRAVITY = 18;           // realistyczna, gwałtowna grawitacja
+        const LIFT_FACTOR = 28;      // hover przy ~65% gazu
+        const DRAG = 0.97;           // mniej oporu = wyższa prędkość
+        const ANG_DRAG = 0.88;       // mniej tłumienia kątowego
+        const LATERAL_DRAG = 0.985;  // wyższy opór boczny dla lepszej kontroli
+        const MAX_TILT = Math.PI / 4;  // większy kąt przechylenia
+        const TILT_RATE = 6.0;       // dużo szybsze reagowanie na wychylenie
+        const YAW_RATE = 3.5;        // szybszy obrót
+        const GROUND_Y = 0.35;
+        const MAX_ALT = 200;
+
+        // Input
+        const keys = {};
+        const gamepadInput = { throttle: 0, yaw: 0, pitch: 0, roll: 0 };
+        let gamepadConnected = false;
+
+        // ─── Input ────────────────────────────────────────────────────────────────────
+        window.addEventListener('keydown', e => { keys[e.code] = true; });
+        window.addEventListener('keyup', e => {
+            keys[e.code] = false;
+            if (e.code === 'KeyC') cycleCamera();
+            if (e.code === 'KeyR') resetDrone();
+            if (e.code === 'Space') attemptAidDrop();
+        });
+
+        window.addEventListener('gamepadconnected', e => {
+            gamepadConnected = true;
+            document.getElementById('ctrl-indicator').classList.add('connected');
+            document.getElementById('ctrl-text').textContent = `${e.gamepad.id.substring(0, 24)}`;
+        });
+        window.addEventListener('gamepaddisconnected', () => {
+            gamepadConnected = false;
+            document.getElementById('ctrl-indicator').classList.remove('connected');
+            document.getElementById('ctrl-text').textContent = 'BRAK KONTROLERA';
+        });
+
+        function pollGamepad() {
+            const gps = navigator.getGamepads();
+            const gp = gps[0];
+            if (!gp) return;
+
+            // axes: 0=LS X, 1=LS Y, 2=RS X, 3=RS Y
+            // buttons: 6=LT, 7=RT
+            const dead = 0.08;
+            const ax = (v) => Math.abs(v) < dead ? 0 : v;
+
+            const lt = gp.buttons[6]?.value ?? 0;
+            const rt = gp.buttons[7]?.value ?? 0;
+            gamepadInput.throttle = rt - lt; // RT = up, LT = down
+
+            gamepadInput.yaw = ax(gp.axes[0]);   // LS X
+            gamepadInput.pitch = ax(gp.axes[1]);   // LS Y (forward/back)
+            gamepadInput.roll = ax(gp.axes[2]);   // RS X
+
+            // Y / triangle button = camera
+            if (gp.buttons[3]?.pressed && !gp._prevY) cycleCamera();
+            gp._prevY = gp.buttons[3]?.pressed;
+
+            // X / square button = podrzucenie pomocy (Button 2)
+            if (gp.buttons[2]?.pressed && !gp._prevX) attemptAidDrop();
+            gp._prevX = gp.buttons[2]?.pressed;
+
+            if (gp.buttons[1]?.pressed && !gp._prevB) resetDrone();
+            gp._prevB = gp.buttons[1]?.pressed;
+        }
+
+        // ─── Drop Mechanic ────────────────────────────────────────────────────────
+        function attemptAidDrop() {
+            if (physics.crashed) return;
+            const now = performance.now();
+            if (now - lastDropTime < 600) return; // 0.6s cooldown
+            lastDropTime = now;
+
+            aidDropCount++;
+
+            // Grenade geometry
+            const group = new THREE.Group();
+
+            // Main body
+            const bodyGeo = new THREE.CylinderGeometry(0.12, 0.12, 0.45, 12);
+            const bodyMat = new THREE.MeshLambertMaterial({ color: 0x1b5e20 }); // Ciemnozielony
+            const body = new THREE.Mesh(bodyGeo, bodyMat);
+            body.rotation.x = Math.PI / 2;
+            group.add(body);
+
+            // Cap / fuse
+            const capGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.1, 8);
+            const capMat = new THREE.MeshLambertMaterial({ color: 0x111111 });
+            const cap = new THREE.Mesh(capGeo, capMat);
+            cap.position.z = 0.25;
+            cap.rotation.x = Math.PI / 2;
+            group.add(cap);
+
+            // Wypada z prędkością drona
+            group.position.copy(physics.pos);
+            group.position.y -= 0.6;
+
+            // Nadajemy losową, delikatną początkową rotację
+            const rotVel = new THREE.Vector3(
+                (Math.random() - 0.5) * 4,
+                (Math.random() - 0.5) * 4,
+                (Math.random() - 0.5) * 4
+            );
+
+            scene.add(group);
+
+            aidDrops.push({
+                mesh: group,
+                vel: physics.vel.clone(),
+                pos: group.position.clone(),
+                rotVel: rotVel
+            });
+
+            document.getElementById('aid-drops-val').textContent = aidDropCount;
+            document.getElementById('aid-drops-val').style.color = '#ff9100';
+            setTimeout(() => { document.getElementById('aid-drops-val').style.color = '#fff'; }, 300);
+        }
+
+        // ─── Explosion Effect ─────────────────────────────────────────────────────────
+        function createExplosion(pos) {
+            const expGroup = new THREE.Group();
+            expGroup.position.copy(pos);
+
+            // Core flash
+            const coreGeo = new THREE.SphereGeometry(1.5, 16, 16);
+            const coreMat = new THREE.MeshBasicMaterial({
+                color: 0xffaa00,
+                transparent: true,
+                opacity: 1
+            });
+            const core = new THREE.Mesh(coreGeo, coreMat);
+            expGroup.add(core);
+
+            // Point light flash
+            const light = new THREE.PointLight(0xff5500, 10, 25);
+            expGroup.add(light);
+
+            scene.add(expGroup);
+
+            explosions.push({
+                mesh: expGroup,
+                core: core,
+                light: light,
+                life: 1.0,  // 1 sekunda życia
+                maxLife: 1.0
+            });
+
+            // Damage Detection na wrogach
+            const blastRadius = 4.5;
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                const en = enemies[i];
+                if (pos.distanceTo(en.mesh.position) <= blastRadius) {
+                    // Trafalgar!!
+                    scene.remove(en.mesh);
+                    enemies.splice(i, 1);
+                    killCount++;
+                    const kv = document.getElementById('kills-val');
+                    kv.textContent = killCount;
+                    kv.style.color = '#ff1744';
+                    setTimeout(() => kv.style.color = '#fff', 300);
+                }
+            }
+        }
+
+        // ─── Three.js Setup ───────────────────────────────────────────────────────────
+        function initScene() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x87CEEB);
+            scene.fog = new THREE.Fog(0x87CEEB, 80, 220);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setPixelRatio(window.devicePixelRatio);
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.2;
+            document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+            // Camera
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 500);
+            camera.position.set(0, 8, 12);
+
+            // Lights
+            const ambient = new THREE.AmbientLight(0xffffff, 0.6);
+            scene.add(ambient);
+
+            const sun = new THREE.DirectionalLight(0xfff4d0, 2.5);
+            sun.position.set(50, 100, 30);
+            sun.castShadow = true;
+            sun.shadow.mapSize.set(2048, 2048);
+            sun.shadow.camera.far = 300;
+            sun.shadow.camera.left = sun.shadow.camera.bottom = -100;
+            sun.shadow.camera.right = sun.shadow.camera.top = 100;
+            scene.add(sun);
+
+            const hemi = new THREE.HemisphereLight(0x87CEEB, 0x4a7c3f, 0.7);
+            scene.add(hemi);
+
+            buildWorld();
+            spawnEnemies();
+            buildDrone();
+            window.addEventListener('resize', onResize);
+        }
+
+        function spawnEnemies() {
+            const enemyGeo = new THREE.BoxGeometry(0.8, 1.8, 0.8);
+            const enemyMat = new THREE.MeshLambertMaterial({ color: 0x212121 });
+
+            for (let i = 0; i < 40; i++) {
+                const mesh = new THREE.Mesh(enemyGeo, enemyMat);
+                // Losowa pozycja wokół punktu startowego
+                const rx = (Math.random() - 0.5) * 160;
+                const rz = (Math.random() - 0.5) * 160;
+
+                mesh.position.set(rx, GROUND_Y + 0.9, rz);
+                mesh.castShadow = true;
+                mesh.receiveShadow = true;
+
+                const heading = Math.random() * Math.PI * 2;
+                scene.add(mesh);
+
+                enemies.push({
+                    mesh: mesh,
+                    heading: heading,
+                    speed: 1.5 + Math.random() * 2.0, // Prędkość spaceru w m/s
+                    turnTimer: 0
+                });
+            }
+        }
+
+        function buildWorld() {
+            // Ground
+            const groundGeo = new THREE.PlaneGeometry(400, 400, 40, 40);
+            const groundMat = new THREE.MeshLambertMaterial({ color: 0x4a8c3f });
+            const ground = new THREE.Mesh(groundGeo, groundMat);
+            ground.rotation.x = -Math.PI / 2;
+            ground.receiveShadow = true;
+            scene.add(ground);
+
+            // Grid lines on ground
+            const gridHelper = new THREE.GridHelper(400, 80, 0x2d6b2d, 0x2d6b2d);
+            gridHelper.position.y = 0.02;
+            gridHelper.material.opacity = 0.3;
+            gridHelper.material.transparent = true;
+            scene.add(gridHelper);
+
+            // Trees
+            for (let i = 0; i < 60; i++) {
+                const x = (Math.random() - 0.5) * 200;
+                const z = (Math.random() - 0.5) * 200;
+                if (Math.abs(x) < 5 && Math.abs(z) < 5) continue;
+                buildTree(x, z);
+            }
+
+            // Buildings
+            const bColors = [0x8090a0, 0x6070a0, 0x909070, 0x706050];
+            for (let i = 0; i < 20; i++) {
+                const x = (Math.random() - 0.5) * 180;
+                const z = (Math.random() - 0.5) * 180;
+                if (Math.abs(x) < 10 && Math.abs(z) < 10) continue;
+                const w = 4 + Math.random() * 8;
+                const h = 5 + Math.random() * 25;
+                const d = 4 + Math.random() * 8;
+                const geo = new THREE.BoxGeometry(w, h, d);
+                const mat = new THREE.MeshLambertMaterial({ color: bColors[Math.floor(Math.random() * 4)] });
+                const mesh = new THREE.Mesh(geo, mat);
+                mesh.position.set(x, h / 2, z);
+                mesh.castShadow = true;
+                mesh.receiveShadow = true;
+                scene.add(mesh);
+
+                // Windows
+                const winGeo = new THREE.BoxGeometry(w + 0.05, h, d + 0.05);
+                const winMat = new THREE.MeshLambertMaterial({ color: 0xffffcc, opacity: 0.1, transparent: true, wireframe: false });
+                // simple window texture approach
+            }
+
+            // Landing pad
+            const padGeo = new THREE.CylinderGeometry(3, 3, 0.1, 32);
+            const padMat = new THREE.MeshLambertMaterial({ color: 0x333333 });
+            const pad = new THREE.Mesh(padGeo, padMat);
+            pad.position.set(0, 0.05, 0);
+            pad.receiveShadow = true;
+            scene.add(pad);
+
+            // H marking
+            const hGeo = new THREE.BoxGeometry(0.4, 0.02, 2.5);
+            const hMat = new THREE.MeshLambertMaterial({ color: 0xffcc00 });
+            const hBar1 = new THREE.Mesh(hGeo, hMat);
+            hBar1.position.set(-1, 0.12, 0);
+            scene.add(hBar1);
+            const hBar2 = new THREE.Mesh(hGeo, hMat);
+            hBar2.position.set(1, 0.12, 0);
+            scene.add(hBar2);
+            const hBar3 = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.02, 0.4), hMat);
+            hBar3.position.set(0, 0.12, 0);
+            scene.add(hBar3);
+
+            // Clouds
+            for (let i = 0; i < 15; i++) {
+                buildCloud(
+                    (Math.random() - 0.5) * 200,
+                    40 + Math.random() * 40,
+                    (Math.random() - 0.5) * 200
+                );
+            }
+        }
+
+        function buildTree(x, z) {
+            const trunkH = 1.5 + Math.random();
+            const trunkGeo = new THREE.CylinderGeometry(0.15, 0.25, trunkH, 6);
+            const trunkMat = new THREE.MeshLambertMaterial({ color: 0x5c3d1e });
+            const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+            trunk.position.set(x, trunkH / 2, z);
+            trunk.castShadow = true;
+            scene.add(trunk);
+
+            const leafColors = [0x2d6b2d, 0x1e5c1e, 0x3a7c2d];
+            const leafGeo = new THREE.ConeGeometry(1.2 + Math.random() * 0.5, 2.5 + Math.random(), 7);
+            const leafMat = new THREE.MeshLambertMaterial({ color: leafColors[Math.floor(Math.random() * 3)] });
+            const leaves = new THREE.Mesh(leafGeo, leafMat);
+            leaves.position.set(x, trunkH + 1.3, z);
+            leaves.castShadow = true;
+            scene.add(leaves);
+        }
+
+        function buildCloud(x, y, z) {
+            const group = new THREE.Group();
+            const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, opacity: 0.85, transparent: true });
+            const parts = [
+                [0, 0, 0, 3],
+                [-2.5, -0.5, 0, 2],
+                [2.5, -0.5, 0, 2],
+                [0, 1, 0, 2],
+            ];
+            parts.forEach(([cx, cy, cz, r]) => {
+                const g = new THREE.SphereGeometry(r, 7, 5);
+                const m = new THREE.Mesh(g, mat);
+                m.position.set(cx, cy, cz);
+                group.add(m);
+            });
+            group.position.set(x, y, z);
+            scene.add(group);
+        }
+
+        function buildDrone() {
+            drone = new THREE.Group();
+
+            // Frame
+            const bodyGeo = new THREE.BoxGeometry(0.5, 0.12, 0.5);
+            const bodyMat = new THREE.MeshLambertMaterial({ color: 0x212121 });
+            const body = new THREE.Mesh(bodyGeo, bodyMat);
+            body.castShadow = true;
+            drone.add(body);
+
+            // Camera nose
+            const camGeo = new THREE.BoxGeometry(0.18, 0.14, 0.1);
+            const camMat = new THREE.MeshLambertMaterial({ color: 0x222222 });
+            const camMesh = new THREE.Mesh(camGeo, camMat);
+            camMesh.position.set(0, 0, -0.26);
+            drone.add(camMesh);
+
+            // LED eye
+            const ledGeo = new THREE.SphereGeometry(0.04, 6, 6);
+            const ledMat = new THREE.MeshBasicMaterial({ color: 0xff4444 });
+            const led = new THREE.Mesh(ledGeo, ledMat);
+            led.position.set(0, -0.02, -0.31);
+            drone.add(led);
+
+            // Arms & rotors
+            const armMat = new THREE.MeshLambertMaterial({ color: 0x333333 });
+            const positions = [
+                [0.55, 0, 0.55],
+                [-0.55, 0, 0.55],
+                [0.55, 0, -0.55],
+                [-0.55, 0, -0.55],
+            ];
+            // Ukraińskie kolory śmigieł 
+            const rotorColors = [0x0057b7, 0xffd700, 0xffd700, 0x0057b7];
+
+            positions.forEach(([x, y, z], i) => {
+                // Arm
+                const armLen = Math.sqrt(x * x + z * z);
+                const armGeo = new THREE.CylinderGeometry(0.025, 0.025, armLen, 5);
+                const arm = new THREE.Mesh(armGeo, armMat);
+                arm.position.set(x / 2, 0, z / 2);
+                arm.rotation.z = Math.PI / 2;
+                arm.rotation.y = Math.atan2(x, z);
+                arm.castShadow = true;
+
+                // cross arm
+                const arm2 = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.025, 0.025, armLen, 5),
+                    armMat
+                );
+                arm2.position.set(x / 2, 0, z / 2);
+                arm2.rotation.x = Math.PI / 2;
+                arm2.rotation.y = Math.atan2(x, z);
+                drone.add(arm2);
+
+                // Motor mount
+                const mountGeo = new THREE.CylinderGeometry(0.1, 0.1, 0.06, 8);
+                const mountMat = new THREE.MeshLambertMaterial({ color: 0x424242 });
+                const mount = new THREE.Mesh(mountGeo, mountMat);
+                mount.position.set(x, y + 0.02, z);
+                drone.add(mount);
+
+                // Rotor
+                const rotorGroup = new THREE.Group();
+                rotorGroup.position.set(x, y + 0.06, z);
+
+                const bladeGeo = new THREE.BoxGeometry(0.55, 0.015, 0.08);
+                const bladeMat = new THREE.MeshLambertMaterial({ color: rotorColors[i], transparent: true, opacity: 0.85 });
+                const blade1 = new THREE.Mesh(bladeGeo, bladeMat);
+                const blade2 = new THREE.Mesh(bladeGeo, bladeMat);
+                blade2.rotation.y = Math.PI / 2;
+                rotorGroup.add(blade1, blade2);
+                drone.add(rotorGroup);
+                rotors.push(rotorGroup);
+            });
+
+            // Legs
+            const legMat = new THREE.MeshLambertMaterial({ color: 0x555555 });
+            [[-0.3, 0], [0.3, 0]].forEach(([lx]) => {
+                const legGeo = new THREE.CylinderGeometry(0.02, 0.02, 0.25, 5);
+                const leg = new THREE.Mesh(legGeo, legMat);
+                leg.position.set(lx, -0.18, 0);
+                drone.add(leg);
+
+                const footGeo = new THREE.BoxGeometry(0.65, 0.02, 0.08);
+                const foot = new THREE.Mesh(footGeo, legMat);
+                foot.position.set(lx, -0.31, 0);
+                drone.add(foot);
+            });
+
+            drone.position.copy(physics.pos);
+            drone.castShadow = true;
+            scene.add(drone);
+        }
+
+        // ─── Camera ───────────────────────────────────────────────────────────────────
+        function cycleCamera() {
+            camMode = (camMode + 1) % 3;
+        }
+
+        function updateCamera(dt) {
+            switch (camMode) {
+                case 0: { // Follow cam
+                    const offset = new THREE.Vector3(0, 3, 7);
+                    offset.applyEuler(new THREE.Euler(0, physics.yaw, 0));
+                    const target = physics.pos.clone().add(offset);
+                    camera.position.lerp(target, 8 * dt);
+                    camera.lookAt(physics.pos.clone().add(new THREE.Vector3(0, 0.5, 0)));
+                    break;
+                }
+                case 1: { // FPV
+                    camera.position.copy(physics.pos);
+                    camera.position.y += 0.1;
+                    camera.rotation.order = 'YXZ';
+                    camera.rotation.y = physics.yaw + Math.PI;
+                    camera.rotation.x = physics.pitch * 0.8;
+                    camera.rotation.z = -physics.roll * 0.5;
+                    break;
+                }
+                case 2: { // Orbit
+                    orbitAngle += dt * 0.4;
+                    const r = 14;
+                    camera.position.set(
+                        physics.pos.x + Math.sin(orbitAngle) * r,
+                        physics.pos.y + 4,
+                        physics.pos.z + Math.cos(orbitAngle) * r
+                    );
+                    camera.lookAt(physics.pos);
+                    break;
+                }
+            }
+        }
+
+        // ─── Physics Update ───────────────────────────────────────────────────────────
+        function updatePhysics(dt) {
+
+            // Aktualizacja zrzutów ładunków
+            for (let i = aidDrops.length - 1; i >= 0; i--) {
+                const drop = aidDrops[i];
+                if (drop.pos.y > GROUND_Y + 0.1) {
+                    drop.vel.y -= GRAVITY * dt;
+                    drop.pos.addScaledVector(drop.vel, dt);
+                    drop.mesh.position.copy(drop.pos);
+
+                    // Rotacja w powietrzu
+                    drop.mesh.rotation.x += drop.rotVel.x * dt;
+                    drop.mesh.rotation.y += drop.rotVel.y * dt;
+                    drop.mesh.rotation.z += drop.rotVel.z * dt;
+
+                    // Lotki nadają lekką korektę kierunku do lotu dołem
+                    if (drop.vel.lengthSq() > 1) {
+                        const targetLook = drop.pos.clone().add(drop.vel);
+                        // drop.mesh.lookAt(targetLook); // opcjonalnie
+                    }
+                } else {
+                    // Wylądowała -> Eksplozja!
+                    createExplosion(drop.pos);
+
+                    // Usuwamy obiekt ze sceny i z fizyki
+                    scene.remove(drop.mesh);
+                    aidDrops.splice(i, 1);
+                }
+            }
+
+            // Aktualizacja eksplozji
+            for (let i = explosions.length - 1; i >= 0; i--) {
+                const exp = explosions[i];
+                exp.life -= dt;
+
+                if (exp.life <= 0) {
+                    scene.remove(exp.mesh);
+                    explosions.splice(i, 1);
+                } else {
+                    const progress = 1.0 - (exp.life / exp.maxLife);
+
+                    // Kula rośnie szybko, potem zwalnia
+                    const scale = 1 + Math.pow(progress, 0.5) * 4;
+                    exp.core.scale.set(scale, scale, scale);
+
+                    // Ściemnia się i żółknie a potem na czerwono/czarno
+                    exp.core.material.opacity = 1.0 - Math.pow(progress, 2);
+                    if (progress > 0.5) {
+                        exp.core.material.color.setHex(0xff3300);
+                    }
+
+                    // Światło zanika
+                    exp.light.intensity = 10 * (1.0 - progress);
+                }
+            }
+
+            // Aktualizacja wrogów (AI spacerowania)
+            for (let i = 0; i < enemies.length; i++) {
+                const en = enemies[i];
+                en.turnTimer -= dt;
+
+                // Zmiana kierunku losowo
+                if (en.turnTimer <= 0) {
+                    en.heading += (Math.random() - 0.5) * 2.0; // max 1 rad offset
+                    en.turnTimer = 2.0 + Math.random() * 4.0; // co 2-6s
+                }
+
+                // Przemieszczanie
+                en.mesh.position.x += Math.sin(en.heading) * en.speed * dt;
+                en.mesh.position.z += Math.cos(en.heading) * en.speed * dt;
+
+                // Odwrócenie jeśli uciekają z mapy (granica 100 metrów od środka)
+                if (en.mesh.position.length() > 100) {
+                    en.heading += Math.PI; // w tył zwrot
+                    en.mesh.position.x += Math.sin(en.heading) * en.speed * dt * 2;
+                    en.mesh.position.z += Math.cos(en.heading) * en.speed * dt * 2;
+                    en.turnTimer = 2.0;
+                }
+
+                en.mesh.rotation.y = en.heading;
+            }
+
+            if (physics.crashed) return;
+
+            if (crashCooldown > 0) crashCooldown -= dt;
+
+            pollGamepad();
+
+            // ══════════════════════════════════════════════════════════════
+            // STEROWANIE FPV Mode 2 (jak prawdziwy dron):
+            //   W / S        = przepustnica (góra / dół)
+            //   A / D        = roll/bank (przechylaj → dron automatycznie skręca)
+            //   ↑ / ↓        = pitch (przód / tył)
+            //   ← / →        = yaw (ręczny obrót — widoczny bo kamera ma lag)
+            // ══════════════════════════════════════════════════════════════
+            let thr = 0, yawInput = 0, pitInput = 0, rolInput = 0;
+
+            if (keys['KeyW']) thr = 1;
+            if (keys['KeyS']) thr = -1;
+            if (keys['KeyA']) rolInput = -1;   // bank lewo → skręt lewo
+            if (keys['KeyD']) rolInput = 1;   // bank prawo → skręt prawo
+            if (keys['ArrowUp']) pitInput = -1;   // nos w dół = do przodu
+            if (keys['ArrowDown']) pitInput = 1;   // nos w górę = do tyłu
+            if (keys['ArrowLeft']) yawInput = -1;   // obrót lewo
+            if (keys['ArrowRight']) yawInput = 1;   // obrót prawo
+
+            if (gamepadConnected) {
+                thr = gamepadInput.throttle;
+                yawInput = gamepadInput.yaw;
+                pitInput = gamepadInput.pitch;
+                rolInput = gamepadInput.roll;
+            }
+
+            thr = Math.max(-1, Math.min(1, thr));
+
+            // ── Throttle ──
+            const thrRate = thr > 0 ? 3.5 : 2.5;
+            physics.throttle = Math.max(0, Math.min(1,
+                physics.throttle + thr * thrRate * dt
+            ));
+
+            // ── Roll (przechylenie) — auto-level gdy brak wejścia ──
+            const targetRoll = rolInput * MAX_TILT;
+            const targetPitch = pitInput * MAX_TILT;
+            const lerpT = Math.min(1, TILT_RATE * dt);
+            physics.roll += (targetRoll - physics.roll) * lerpT;
+            physics.pitch += (targetPitch - physics.pitch) * lerpT;
+
+            // ── Yaw = całkowicie ręczny (jak w typowym dronie, o ile nie chcemy acro auto-coord) ──
+            const manualYaw = yawInput * YAW_RATE;
+            physics.yaw += manualYaw * dt;
+
+            // ── Siły w przestrzeni świata ──
+            const sinY = Math.sin(physics.yaw);
+            const cosY = Math.cos(physics.yaw);
+
+            const lift = physics.throttle * LIFT_FACTOR;
+            const netVertical = lift - GRAVITY;
+
+            const lateralMult = physics.throttle * LIFT_FACTOR * 2.2;  // lekko zwiększona prędkość
+            const fwdForce = Math.sin(physics.pitch) * lateralMult;
+            const rightForce = Math.sin(physics.roll) * lateralMult;
+
+            // forward_world=(sinY,0,cosY), right_world=(cosY,0,-sinY)
+            physics.acc.set(
+                sinY * fwdForce + cosY * rightForce,
+                netVertical,
+                cosY * fwdForce - sinY * rightForce
+            );
+
+            physics.vel.addScaledVector(physics.acc, dt);
+
+            physics.vel.x *= LATERAL_DRAG;
+            physics.vel.z *= LATERAL_DRAG;
+            if (physics.vel.y > 0) physics.vel.y *= 0.994;
+
+            physics.vel.x = Math.max(-50, Math.min(50, physics.vel.x));
+            physics.vel.z = Math.max(-50, Math.min(50, physics.vel.z));
+            physics.vel.y = Math.max(-30, Math.min(30, physics.vel.y));
+
+            physics.pos.addScaledVector(physics.vel, dt);
+
+            // ── Kolizja z ziemią ──
+            if (physics.pos.y < GROUND_Y) {
+                const spd = physics.vel.length();
+                physics.pos.y = GROUND_Y;
+                physics.vel.y = 0;
+                physics.vel.x *= 0.5;
+                physics.vel.z *= 0.5;
+                if (spd > 12 && crashCooldown <= 0) triggerCrash();
+            }
+
+            // ── Sufit ──
+            if (physics.pos.y > MAX_ALT) {
+                physics.pos.y = MAX_ALT;
+                physics.vel.y = Math.min(0, physics.vel.y);
+            }
+
+            // ── Mesh drona ──
+            drone.position.copy(physics.pos);
+            drone.rotation.order = 'YXZ';
+            drone.rotation.y = physics.yaw;
+            drone.rotation.x = physics.pitch;
+            drone.rotation.z = -physics.roll;
+        }
+
+        // ─── Crash ────────────────────────────────────────────────────────────────────
+        function triggerCrash() {
+            if (physics.crashed) return;
+            physics.crashed = true;
+            const overlay = document.getElementById('crash-overlay');
+            overlay.classList.add('show');
+            setTimeout(() => {
+                overlay.classList.remove('show');
+                resetDrone();
+            }, 1500);
+        }
+
+        let crashCooldown = 0; // czas [s] nietykalności po resecie
+
+        function resetDrone() {
+            physics.pos.set(0, 8, 0);   // spawn wysoko, z dala od ziemi
+            physics.vel.set(0, 0, 0);
+            physics.acc.set(0, 0, 0);
+            physics.roll = physics.pitch = physics.yaw = 0;
+            physics.rollRate = physics.pitchRate = physics.yawRate = 0;
+            physics.throttle = 0.65;    // od razu na poziomie hover
+            physics.crashed = false;
+            crashCooldown = 2.0;        // 2s nietykalności
+        }
+
+        // ─── HUD Update ───────────────────────────────────────────────────────────────
+        const horizonCtx = document.getElementById('horizon-canvas').getContext('2d');
+        const minimapCtx = document.getElementById('minimap-canvas').getContext('2d');
+
+        function updateHUD() {
+            const alt = Math.max(0, physics.pos.y - GROUND_Y);
+            const spd = physics.vel.length();
+            const thr = physics.throttle * 100;
+            const yawDeg = ((physics.yaw * 180 / Math.PI) % 360 + 360) % 360;
+
+            document.getElementById('altitude-val').innerHTML = alt.toFixed(1) + '<span class="gauge-unit">m</span>';
+            document.getElementById('speed-val').innerHTML = spd.toFixed(1) + '<span class="gauge-unit">m/s</span>';
+            document.getElementById('throttle-val').innerHTML = thr.toFixed(0) + '<span class="gauge-unit">%</span>';
+            document.getElementById('yaw-val').innerHTML = yawDeg.toFixed(0) + '<span class="gauge-unit">°</span>';
+
+            document.getElementById('alt-bar').style.width = Math.min(100, alt) + '%';
+            document.getElementById('spd-bar').style.width = Math.min(100, spd * 5) + '%';
+            document.getElementById('thr-bar').style.width = thr + '%';
+
+            // Stick indicators
+            const lsX = 40 + gamepadInput.yaw * 30;
+            const lsY = 40 - gamepadInput.throttle * 30;
+            const rsX = 40 + gamepadInput.roll * 30;
+
+            // Keyboard stick approx
+            const kbThr = (keys['KeyW'] ? -1 : 0) + (keys['KeyS'] ? 1 : 0);
+            const kbYaw = (keys['KeyA'] ? -1 : 0) + (keys['KeyD'] ? 1 : 0);
+            const kbPit = (keys['ArrowUp'] ? -1 : 0) + (keys['ArrowDown'] ? 1 : 0);
+            const kbRol = (keys['ArrowLeft'] ? -1 : 0) + (keys['ArrowRight'] ? 1 : 0);
+
+            const effThrottle = gamepadConnected ? -gamepadInput.throttle : -kbThr;
+            const effYaw = gamepadConnected ? gamepadInput.yaw : kbYaw;
+            const effPitch = gamepadConnected ? gamepadInput.pitch : kbPit;
+            const effRoll = gamepadConnected ? gamepadInput.roll : kbRol;
+
+            document.getElementById('left-stick-dot').style.left = (50 + effYaw * 35) + 'px';
+            document.getElementById('left-stick-dot').style.top = (50 + effThrottle * 35) + 'px';
+            document.getElementById('right-stick-dot').style.left = (50 + effRoll * 35) + 'px';
+            document.getElementById('right-stick-dot').style.top = (50 + effPitch * 35) + 'px';
+
+            // Artificial Horizon
+            drawHorizon(physics.roll, physics.pitch);
+
+            // Minimap
+            drawMinimap();
+        }
+
+        function drawHorizon(roll, pitch) {
+            roll = -roll; // dopasowanie do wizualnej konwencji (prawa strona w dół = roll prawy)
+            const ctx = horizonCtx;
+            const w = 120, h = 120, cx = 60, cy = 60, r = 56;
+            ctx.clearRect(0, 0, w, h);
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.clip();
+
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(roll);
+
+            const pitchPx = pitch * (r / (Math.PI / 4));
+
+            // Sky
+            ctx.fillStyle = '#1565c0';
+            ctx.fillRect(-r, -r * 2, r * 2, r * 2 + pitchPx);
+            // Ground
+            ctx.fillStyle = '#4a7c3f';
+            ctx.fillRect(-r, pitchPx, r * 2, r * 2);
+            // Horizon line
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(-r, pitchPx);
+            ctx.lineTo(r, pitchPx);
+            ctx.stroke();
+
+            ctx.restore();
+
+            // Fixed cross
+            ctx.strokeStyle = '#ffd740';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(cx - 20, cy); ctx.lineTo(cx - 8, cy);
+            ctx.moveTo(cx + 8, cy); ctx.lineTo(cx + 20, cy);
+            ctx.moveTo(cx, cy - 4); ctx.lineTo(cx, cy + 4);
+            ctx.stroke();
+
+            ctx.restore();
+
+            // Border
+            ctx.strokeStyle = 'rgba(0,229,255,0.4)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+
+        function drawMinimap() {
+            const ctx = minimapCtx;
+            const w = 140, h = 140, cx = 70, cy = 70, scale = 1.2;
+            ctx.clearRect(0, 0, w, h);
+
+            ctx.fillStyle = 'rgba(0,10,30,0.0)';
+            ctx.fillRect(0, 0, w, h);
+
+            // Grid
+            ctx.strokeStyle = 'rgba(0,229,255,0.1)';
+            ctx.lineWidth = 0.5;
+            for (let i = 0; i <= 7; i++) {
+                const x = i * 20;
+                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 140); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(0, x); ctx.lineTo(140, x); ctx.stroke();
+            }
+
+            // Drone dot
+            const dx = cx + (physics.pos.x / scale);
+            const dy = cy + (physics.pos.z / scale);
+            const clampX = Math.max(5, Math.min(135, dx));
+            const clampY = Math.max(5, Math.min(135, dy));
+
+            // Direction arrow
+            ctx.strokeStyle = '#00e5ff';
+            ctx.lineWidth = 2;
+            ctx.save();
+            ctx.translate(clampX, clampY);
+            ctx.rotate(physics.yaw);
+            ctx.beginPath();
+            ctx.moveTo(0, -8);
+            ctx.lineTo(-4, 4);
+            ctx.lineTo(4, 4);
+            ctx.closePath();
+            ctx.fillStyle = '#00e5ff';
+            ctx.fill();
+            ctx.restore();
+
+            // Altitude ring
+            const altR = Math.min(15, physics.pos.y * 0.2);
+            ctx.beginPath();
+            ctx.arc(clampX, clampY, altR, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(0,229,255,0.3)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+
+            // Origin
+            ctx.beginPath();
+            ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+            ctx.fillStyle = '#ffd740';
+            ctx.fill();
+        }
+
+        // ─── Rotor Animation ──────────────────────────────────────────────────────────
+        let rotorAngle = 0;
+
+        function animateRotors(dt) {
+            const speed = physics.throttle * 80 + 5;
+            rotorAngle += speed * dt;
+            rotors.forEach((r, i) => {
+                r.rotation.y = rotorAngle * (i % 2 === 0 ? 1 : -1);
+            });
+        }
+
+        // ─── Game Loop ────────────────────────────────────────────────────────────────
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = Math.min(clock.getDelta(), 0.05);
+
+            updatePhysics(dt);
+            animateRotors(dt);
+            updateCamera(dt);
+            updateHUD();
+
+            renderer.render(scene, camera);
+        }
+
+        function onResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // ─── Start ────────────────────────────────────────────────────────────────────
+        window.startSim = function () {
+            document.getElementById('splash').style.opacity = '0';
+            setTimeout(() => document.getElementById('splash').style.display = 'none', 800);
+            initScene();
+            animate();
+        };
+
+        // Check for gamepad on splash
+        setInterval(() => {
+            const gps = navigator.getGamepads();
+            const badge = document.getElementById('ctrl-badge');
+            if (gps[0]) {
+                if (badge) badge.textContent = '🎮 Kontroler podłączony: ' + gps[0].id.substring(0, 30);
+                if (badge) badge.style.borderColor = '#00e676';
+                if (badge) badge.style.color = '#00e676';
+            }
+        }, 500);
+    </script>
+</body>
+
+</html>
